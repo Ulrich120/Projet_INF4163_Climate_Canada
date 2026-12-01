@@ -1,0 +1,89 @@
+table vw_TemperatureAnomalie
+
+	column ProvinceID
+		dataType: int64
+		isHidden
+		summarizeBy: none
+		sourceColumn: ProvinceID
+
+	column CodeProvince
+		dataType: string
+		isHidden
+		summarizeBy: none
+		sourceColumn: CodeProvince
+
+	column NomProvince
+		dataType: string
+		isHidden
+		summarizeBy: none
+		sourceColumn: NomProvince
+
+	column AnneeID
+		dataType: int64
+		isHidden
+		summarizeBy: none
+		sourceColumn: AnneeID
+
+	column Annee
+		dataType: int64
+		formatString: 0
+		isHidden
+		summarizeBy: none
+		sourceColumn: Annee
+
+	column AnomalieStationsLongues
+		dataType: double
+		formatString: 0.00
+		summarizeBy: average
+		sourceColumn: AnomalieStationsLongues
+
+	column AnomalieToutesStations
+		dataType: double
+		formatString: 0.00
+		summarizeBy: average
+		sourceColumn: AnomalieToutesStations
+
+	column MoyenneSimple
+		dataType: double
+		formatString: 0.00
+		summarizeBy: average
+		sourceColumn: MoyenneSimple
+
+	measure 'Anomalie Moyenne' =
+			VAR code = [Region Selectionnee]
+			RETURN
+			    CALCULATE(
+			        AVERAGE(vw_TemperatureAnomalie[AnomalieStationsLongues]),
+			        REMOVEFILTERS(Region),
+			        vw_TemperatureAnomalie[CodeProvince] = code
+			    )
+		formatString: +0.00" °C";-0.00" °C";0.00" °C"
+		displayFolder: Température
+
+	measure 'Anomalie Derniere Annee' =
+			VAR derniere = CALCULATE(MAX(vw_TemperatureAnomalie[Annee]), REMOVEFILTERS())
+			RETURN
+			    CALCULATE([Anomalie Moyenne], REMOVEFILTERS(Annee), Annee[Annee] = derniere)
+		formatString: +0.00" °C";-0.00" °C";0.00" °C"
+		displayFolder: Température
+
+	measure 'Anomalie Annee Precedente' =
+			CALCULATE(
+			    [Anomalie Moyenne],
+			    FILTER(ALL(Annee), Annee[Annee] = MAX(Annee[Annee]) - 1)
+			)
+		formatString: +0.00" °C";-0.00" °C";0.00" °C"
+		displayFolder: Température
+
+	measure 'Variation Anomalie' = [Anomalie Moyenne] - [Anomalie Annee Precedente]
+		formatString: +0.00" °C";-0.00" °C";0.00" °C"
+		displayFolder: Température
+
+	partition vw_TemperatureAnomalie = m
+		mode: import
+		source =
+				let
+				    Source = Sql.Database(Serveur, "TemperatureDB"),
+				    Vue = Source{[Schema = "dbo", Item = "vw_TemperatureAnomalie"]}[Data]
+				in
+				    Vue

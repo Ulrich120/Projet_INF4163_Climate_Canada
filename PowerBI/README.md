@@ -1,56 +1,80 @@
 # Tableau de bord Power BI
 
-Ce dossier contient de quoi construire un rapport Power BI branché **en direct sur SQL Server**, sur les mêmes trois bases que le backend FastAPI (`TemperatureDB`, `PrecipitationDB`, `PollutionDB`).
+Le rapport Power BI du projet est versionné au format **PBIP** (projet Power BI). Contrairement au `.pbix`, qui est un binaire, un PBIP est un dossier de fichiers texte : le modèle sémantique est décrit en TMDL et le rapport en PBIR (JSON). Les changements se lisent donc dans un diff Git comme n'importe quel code, et aucune donnée ni aucun identifiant n'est enregistré dans le dépôt.
 
-Il n'y a volontairement pas de fichier `.pbix` versionné ici : ce format est un binaire propriétaire qui se prête mal à un dépôt Git (diffs illisibles, gros fichiers, credentials parfois embarqués). À la place, tu trouveras tout ce qu'il faut pour reconstruire le rapport en quelques minutes chez toi :
+Le rapport est branché **sur SQL Server**, sur les mêmes trois bases que le backend FastAPI (`TemperatureDB`, `PrecipitationDB`, `PollutionDB`) : les chiffres affichés sont identiques à ceux du site.
 
-- [`sql/`](../Database/Views/create_views.sql) — vues SQL qui simplifient la connexion (jointures déjà faites)
-- [`dax/measures.dax`](dax/measures.dax) — les mesures à recréer dans le modèle
+![Page Températures du rapport Power BI](../docs/screenshots/powerbi_temperatures.jpg)
 
-## 1. Créer les vues côté SQL Server
+## Contenu du dossier
 
-Avant d'ouvrir Power BI, exécute `Database/Views/create_views.sql` dans SSMS. Ça crée une vue par base (`vw_Temperature`, `vw_Precipitation`, `vw_Pollution`), plus `vw_TemperatureAnomalie`, `vw_TemperatureTendance`, `vw_PrecipitationAnomalie` et `vw_PrecipitationTendance` pour les tendances, qui incluent déjà le nom de la province et l'année en clair — évite de refaire les jointures dans Power Query.
+```
+PowerBI/
+├── ClimateCanada.pbip                 Fichier à ouvrir dans Power BI Desktop
+├── ClimateCanada.SemanticModel/       Modèle : tables, relations et mesures (TMDL)
+├── ClimateCanada.Report/              Rapport : pages et visuels (PBIR) + thème
+└── dax/measures.dax                   Copie lisible des mesures, générée depuis le modèle
+```
 
-## 2. Se connecter depuis Power BI Desktop
+## Ouvrir le rapport
 
-Pour chacune des trois bases :
+1. **Créer les bases** si ce n'est pas déjà fait (voir le README principal) :
 
-1. **Accueil → Obtenir les données → Serveur SQL Server**
-2. Serveur : le même que dans `Website/backend/app/database.py` (par défaut `Ulrich\SQLEXPRESS`, à adapter à ton instance)
-3. Mode de connectivité : **Import** (les données ne bougent pas assez souvent pour justifier du DirectQuery, et Import donne de meilleures performances pour les visuels)
-4. Sélectionner la base correspondante, puis cocher :
-   - `vw_Temperature`, `vw_TemperatureAnomalie` et `vw_TemperatureTendance` (dans TemperatureDB)
-   - `vw_Precipitation`, `vw_PrecipitationAnomalie` et `vw_PrecipitationTendance` (dans PrecipitationDB)
-   - `vw_Pollution` (dans PollutionDB)
-   - `Province` et `Annee` (une seule fois, depuis TemperatureDB — voir étape 3)
+   ```powershell
+   .\Database\setup.ps1 -Server ".\SQLEXPRESS"
+   ```
 
-Répète l'opération pour les trois bases (Power BI permet d'avoir plusieurs sources SQL Server dans un seul modèle).
+   Le script crée aussi les vues utilisées par Power BI (`Database/Views/create_views.sql`).
 
-## 3. Construire un schéma en étoile
+2. **Ouvrir** `PowerBI/ClimateCanada.pbip` dans Power BI Desktop. Les visuels sont vides au départ, car les données ne sont pas versionnées.
 
-Les tables `Province` et `Annee` existent dans les trois bases avec exactement les mêmes identifiants (1 à 13 pour les provinces, 1 à 26 pour les années 2000-2025 — les scripts de `Database/` les remplissent toujours dans le même ordre, voir `ETL/reference.py`). Ça permet de n'en importer **qu'une seule copie** et de la partager entre les trois faits :
+3. Cliquer sur **Actualiser maintenant**. Au premier chargement, Power BI demande :
+   - les informations d'identification : choisir **Windows → Utiliser mes informations d'identification actuelles** ;
+   - une connexion non chiffrée : répondre **OK**. L'instance locale utilise un certificat auto-signé ; cela ne concerne que `localhost`.
 
-- Importer `Province` et `Annee` depuis `TemperatureDB` seulement
-- Dans la vue **Modèle**, créer les relations :
-  - `Province[ProvinceID]` → `vw_Temperature[ProvinceID]`, `vw_Precipitation[ProvinceID]`, `vw_Pollution[ProvinceID]`
-  - `Annee[AnneeID]` → `vw_Temperature[AnneeID]`, `vw_Precipitation[AnneeID]`, `vw_Pollution[AnneeID]`
+Le serveur est un paramètre du modèle, `Serveur`, qui vaut `localhost\SQLEXPRESS` par défaut. Pour une autre instance : **Transformer les données → Modifier les paramètres**.
 
-Résultat : un schéma en étoile classique, avec `Province` et `Annee` comme dimensions communes aux trois thèmes climatiques.
+Lors d'un enregistrement, Power BI écrit un cache des données (`.pbi/cache.abf`) et des réglages locaux ; ces fichiers sont exclus par `PowerBI/.gitignore`.
 
-## 4. Ajouter les mesures
+## Modèle de données
 
-Ouvre `dax/measures.dax` et recrée chaque mesure listée (clic droit sur la table concernée → **Nouvelle mesure**, coller la formule). Rien d'automatisé ici, Power BI ne permet pas d'importer un fichier `.dax` directement.
+Schéma en étoile autour de deux dimensions partagées par les trois thèmes :
 
-## 5. Construire les visuels
+- **Region** : les 13 provinces et territoires, plus une ligne `CA` pour le Canada (colonne `Niveau` = « Canada » ou « Province »). Elle est construite à partir de `vw_TemperatureAnomalie`, car les tables `Province` des bases n'ont pas de ligne Canada.
+- **Annee** : 2000 à 2025, importée de `TemperatureDB`.
 
-Suggestions de base pour un premier rapport :
+Faits, reliés à `Region` par `CodeProvince` et à `Annee` par l'année :
 
-- Carte du Canada colorée par province (température moyenne, précipitations ou émissions selon la page)
-- Courbe d'évolution 2000-2025 par province sélectionnée (slicer sur `Province[CodeProvince]`)
-- Graphique en barres pour comparer les 13 provinces sur une année donnée
-- Cartes KPI utilisant les mesures `Anomalie Moyenne`, `Tendance Par Decennie`, `Tendance Precipitation Pct Par Decennie`, `Emissions Moyennes`
-- Pour une tendance, utiliser les anomalies (`vw_TemperatureAnomalie`, `vw_PrecipitationAnomalie`) et jamais `Temperature Observee` ni `Precipitation Observee` : le réseau de stations change au fil des ans (voir `Data/README.md`)
+| Table | Base | Contenu |
+|---|---|---|
+| `vw_Temperature` | TemperatureDB | Moyenne brute par province et par année |
+| `vw_TemperatureAnomalie` | TemperatureDB | Anomalies (stations de longue durée, toutes stations) |
+| `vw_TemperatureTendance` | TemperatureDB | Pente 2000-2025 et intervalle de confiance à 95 % |
+| `vw_Precipitation` | PrecipitationDB | Cumul brut par province et par année |
+| `vw_PrecipitationAnomalie` | PrecipitationDB | Anomalies en % de la normale |
+| `vw_PrecipitationTendance` | PrecipitationDB | Pente en % par décennie et intervalle de confiance |
+| `vw_Pollution` | PollutionDB | Émissions de GES (Mt éq. CO2), inventaire ECCC |
 
-## Pourquoi Power BI en plus du dashboard React
+Les mesures lisent la région choisie dans le segment ; **sans sélection, elles retournent le Canada**. Les mesures de température et de précipitations n'utilisent que les **anomalies des stations de longue durée** : la moyenne brute décrit les stations actives une année donnée et n'est pas comparable d'une année à l'autre (voir `Data/README.md`). Les mesures brutes restent disponibles dans le dossier d'affichage « Non comparable entre années ».
 
-Le frontend React couvre les besoins de présentation (démo, navigation guidée). Power BI sert à l'exploration libre : croiser les trois thèmes ensemble, filtrer par province ou par année sans coder de nouvelle page, exporter vers Excel. Les deux tapent sur les mêmes bases, donc pas de risque de désynchronisation entre les chiffres affichés.
+## Pages du rapport
+
+| Page | Indicateurs | Graphiques |
+|---|---|---|
+| **Températures** | Tendance par décennie, intervalle de confiance, conclusion, anomalie 2025 | Anomalie annuelle ; tendance par région |
+| **Précipitations** | Mêmes indicateurs, en % de la normale | Anomalie annuelle ; tendance par région |
+| **Émissions de GES** | Dernière année publiée, émissions, variation depuis 2005, émissions 2005 | Émissions annuelles ; émissions par province |
+
+Le segment **Région** de chaque page filtre les indicateurs et la courbe ; le graphique en barres garde toujours toutes les régions pour la comparaison.
+
+![Page Précipitations](../docs/screenshots/powerbi_precipitations.jpg)
+
+![Page Émissions de GES](../docs/screenshots/powerbi_pollution.jpg)
+
+## Modifier le rapport
+
+Travailler directement dans Power BI Desktop, puis **Fichier → Enregistrer** : Desktop réécrit les fichiers TMDL et PBIR, et le diff Git montre exactement ce qui a changé. Après une modification des mesures, régénérer `dax/measures.dax` pour garder la copie de référence à jour.
+
+## Pourquoi Power BI en plus du site React
+
+Le site couvre la présentation (démo, navigation guidée). Power BI sert à l'exploration libre : filtrer par région sans coder de nouvelle page, croiser les thèmes, exporter vers Excel. Les deux lisent les mêmes bases, donc les chiffres ne peuvent pas diverger.

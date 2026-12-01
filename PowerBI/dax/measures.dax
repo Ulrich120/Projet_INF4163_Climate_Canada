@@ -1,94 +1,199 @@
--- Mesures suggérées pour le modèle Power BI.
--- À coller une par une dans "Nouvelle mesure" sur la table concernée.
+-- Mesures DAX du modèle ClimateCanada.SemanticModel (copie de référence, générée à partir des fichiers TMDL).
+-- La source de vérité est le modèle : ouvrir PowerBI/ClimateCanada.pbip dans Power BI Desktop.
+--
+-- Règle de méthode : pour une variation ou une tendance, utiliser les anomalies des stations de longue durée,
+-- jamais Temperature Observee ni Precipitation Observee (le réseau de stations change d'une année à l'autre).
+-- Les mesures filtrent sur la région choisie dans le segment ; sans sélection, elles retournent le Canada (CA).
 
--- === Température ===
--- ATTENTION : la moyenne simple (vw_Temperature) décrit les stations actives une année donnée.
--- Le réseau de stations change, donc elle n'est PAS comparable d'une année à l'autre :
--- ne pas l'utiliser pour une variation ou une tendance. Utiliser les anomalies (vw_TemperatureAnomalie).
+-- === Table Region ===
+
+Region Selectionnee = SELECTEDVALUE(Region[CodeProvince], "CA")
+
+Nom Region Selectionnee = SELECTEDVALUE(Region[NomProvince], "Canada (moyenne des provinces)")
+
+-- === Table vw_Temperature ===
 
 Temperature Observee = AVERAGE(vw_Temperature[TemperatureMoyenne])
 
-Anomalie Moyenne = AVERAGE(vw_TemperatureAnomalie[AnomalieStationsLongues])
+-- === Table vw_TemperatureAnomalie ===
+
+Anomalie Moyenne =
+    VAR code = [Region Selectionnee]
+    RETURN
+        CALCULATE(
+            AVERAGE(vw_TemperatureAnomalie[AnomalieStationsLongues]),
+            REMOVEFILTERS(Region),
+            vw_TemperatureAnomalie[CodeProvince] = code
+        )
+
+Anomalie Derniere Annee =
+    VAR derniere = CALCULATE(MAX(vw_TemperatureAnomalie[Annee]), REMOVEFILTERS())
+    RETURN
+        CALCULATE([Anomalie Moyenne], REMOVEFILTERS(Annee), Annee[Annee] = derniere)
 
 Anomalie Annee Precedente =
-CALCULATE(
-    [Anomalie Moyenne],
-    FILTER(ALL(Annee), Annee[ValeurAnnee] = MAX(Annee[ValeurAnnee]) - 1)
-)
+    CALCULATE(
+        [Anomalie Moyenne],
+        FILTER(ALL(Annee), Annee[Annee] = MAX(Annee[Annee]) - 1)
+    )
 
 Variation Anomalie = [Anomalie Moyenne] - [Anomalie Annee Precedente]
 
--- Tendance 2000-2025 (°C par décennie) et son intervalle de confiance à 95 %.
--- Filtrer sur une province (ou CA = Canada) avec un segment sur vw_TemperatureTendance[CodeProvince].
+-- === Table vw_TemperatureTendance ===
+
 Tendance Par Decennie =
-CALCULATE(
-    MAX(vw_TemperatureTendance[PenteParDecennie]),
-    vw_TemperatureTendance[Methode] = "anomalie_stations_longues"
-)
+    VAR code = [Region Selectionnee]
+    RETURN
+        CALCULATE(
+            MAX(vw_TemperatureTendance[PenteParDecennie]),
+            REMOVEFILTERS(Region),
+            vw_TemperatureTendance[CodeProvince] = code,
+            vw_TemperatureTendance[Methode] = "anomalie_stations_longues"
+        )
 
 Tendance IC Bas =
-CALCULATE(
-    MAX(vw_TemperatureTendance[IC95_Bas]),
-    vw_TemperatureTendance[Methode] = "anomalie_stations_longues"
-)
+    VAR code = [Region Selectionnee]
+    RETURN
+        CALCULATE(
+            MAX(vw_TemperatureTendance[IC95_Bas]),
+            REMOVEFILTERS(Region),
+            vw_TemperatureTendance[CodeProvince] = code,
+            vw_TemperatureTendance[Methode] = "anomalie_stations_longues"
+        )
 
 Tendance IC Haut =
-CALCULATE(
-    MAX(vw_TemperatureTendance[IC95_Haut]),
-    vw_TemperatureTendance[Methode] = "anomalie_stations_longues"
-)
+    VAR code = [Region Selectionnee]
+    RETURN
+        CALCULATE(
+            MAX(vw_TemperatureTendance[IC95_Haut]),
+            REMOVEFILTERS(Region),
+            vw_TemperatureTendance[CodeProvince] = code,
+            vw_TemperatureTendance[Methode] = "anomalie_stations_longues"
+        )
+
+Tendance IC Texte =
+    IF(
+        ISBLANK([Tendance IC Bas]),
+        BLANK(),
+        FORMAT([Tendance IC Bas], "+0.00;-0.00", USERCULTURE()) & " à " & FORMAT([Tendance IC Haut], "+0.00;-0.00", USERCULTURE()) & " °C/déc."
+    )
 
 Tendance Significative =
-IF([Tendance IC Bas] > 0 || [Tendance IC Haut] < 0, "Significative", "Non concluante")
+    SWITCH(
+        TRUE(),
+        ISBLANK([Tendance Par Decennie]), "Aucune station longue",
+        [Tendance IC Bas] > 0, "Hausse significative",
+        [Tendance IC Haut] < 0, "Baisse significative",
+        "Non concluante"
+    )
 
-
--- === Précipitations ===
--- ATTENTION : le cumul simple (vw_Precipitation) additionne les stations actives une année donnée.
--- Le réseau change et la part de relevés incomplets a bondi en 2008 : il n'est PAS comparable d'une
--- année à l'autre. Pour une tendance, utiliser les anomalies en % de la normale (vw_PrecipitationAnomalie).
+-- === Table vw_Precipitation ===
 
 Precipitation Observee = SUM(vw_Precipitation[PrecipitationAnnuelle])
 
 Precipitation Moyenne Provinciale = AVERAGE(vw_Precipitation[PrecipitationAnnuelle])
 
-Anomalie Precipitation Pct = AVERAGE(vw_PrecipitationAnomalie[AnomalieStationsLongues])
+-- === Table vw_PrecipitationAnomalie ===
 
--- Tendance en % de la normale par décennie (vide pour le Yukon : aucune station de longue durée).
+Anomalie Precipitation Pct =
+    VAR code = [Region Selectionnee]
+    RETURN
+        CALCULATE(
+            AVERAGE(vw_PrecipitationAnomalie[AnomalieStationsLongues]),
+            REMOVEFILTERS(Region),
+            vw_PrecipitationAnomalie[CodeProvince] = code
+        )
+
+Anomalie Precipitation Derniere Annee =
+    VAR derniere = CALCULATE(MAX(vw_PrecipitationAnomalie[Annee]), REMOVEFILTERS())
+    RETURN
+        CALCULATE([Anomalie Precipitation Pct], REMOVEFILTERS(Annee), Annee[Annee] = derniere)
+
+-- === Table vw_PrecipitationTendance ===
+
 Tendance Precipitation Pct Par Decennie =
-CALCULATE(
-    MAX(vw_PrecipitationTendance[PenteParDecennie]),
-    vw_PrecipitationTendance[Methode] = "anomalie_stations_longues"
-)
+    VAR code = [Region Selectionnee]
+    RETURN
+        CALCULATE(
+            MAX(vw_PrecipitationTendance[PenteParDecennie]),
+            REMOVEFILTERS(Region),
+            vw_PrecipitationTendance[CodeProvince] = code,
+            vw_PrecipitationTendance[Methode] = "anomalie_stations_longues"
+        )
 
 Tendance Precipitation IC Bas =
-CALCULATE(
-    MAX(vw_PrecipitationTendance[IC95_Bas]),
-    vw_PrecipitationTendance[Methode] = "anomalie_stations_longues"
-)
+    VAR code = [Region Selectionnee]
+    RETURN
+        CALCULATE(
+            MAX(vw_PrecipitationTendance[IC95_Bas]),
+            REMOVEFILTERS(Region),
+            vw_PrecipitationTendance[CodeProvince] = code,
+            vw_PrecipitationTendance[Methode] = "anomalie_stations_longues"
+        )
 
 Tendance Precipitation IC Haut =
-CALCULATE(
-    MAX(vw_PrecipitationTendance[IC95_Haut]),
-    vw_PrecipitationTendance[Methode] = "anomalie_stations_longues"
-)
+    VAR code = [Region Selectionnee]
+    RETURN
+        CALCULATE(
+            MAX(vw_PrecipitationTendance[IC95_Haut]),
+            REMOVEFILTERS(Region),
+            vw_PrecipitationTendance[CodeProvince] = code,
+            vw_PrecipitationTendance[Methode] = "anomalie_stations_longues"
+        )
 
+Tendance Precipitation IC Texte =
+    IF(
+        ISBLANK([Tendance Precipitation IC Bas]),
+        BLANK(),
+        FORMAT([Tendance Precipitation IC Bas], "+0.0;-0.0", USERCULTURE()) & " à " & FORMAT([Tendance Precipitation IC Haut], "+0.0;-0.0", USERCULTURE()) & " %/déc."
+    )
 
--- === Pollution (table vw_Pollution) ===
--- IMPORTANT : les dernières années contiennent des NULL (données ECCC pas encore publiées).
--- AVERAGE/SUM ignorent les NULL par défaut, donc pas besoin de filtrer à la main.
+Tendance Precipitation Significative =
+    SWITCH(
+        TRUE(),
+        ISBLANK([Tendance Precipitation Pct Par Decennie]), "Aucune station longue",
+        [Tendance Precipitation IC Bas] > 0, "Hausse significative",
+        [Tendance Precipitation IC Haut] < 0, "Baisse significative",
+        "Non concluante"
+    )
+
+-- === Table vw_Pollution ===
+
+Emissions Totales =
+    VAR code = [Region Selectionnee]
+    RETURN
+        IF(
+            code = "CA",
+            CALCULATE(SUM(vw_Pollution[EmissionGES_MtCO2e]), REMOVEFILTERS(Region)),
+            SUM(vw_Pollution[EmissionGES_MtCO2e])
+        )
 
 Emissions Moyennes = AVERAGE(vw_Pollution[EmissionGES_MtCO2e])
 
-Emissions Totales = SUM(vw_Pollution[EmissionGES_MtCO2e])
-
 Derniere Annee Publiee =
-CALCULATE(
-    MAX(vw_Pollution[Annee]),
-    NOT ISBLANK(vw_Pollution[EmissionGES_MtCO2e])
-)
+    CALCULATE(
+        MAX(vw_Pollution[Annee]),
+        REMOVEFILTERS(),
+        NOT ISBLANK(vw_Pollution[EmissionGES_MtCO2e])
+    )
+
+Emissions Derniere Annee =
+    VAR derniere = [Derniere Annee Publiee]
+    RETURN
+        CALCULATE([Emissions Totales], REMOVEFILTERS(Annee), Annee[Annee] = derniere)
+
+Emissions 2005 = CALCULATE([Emissions Totales], REMOVEFILTERS(Annee), Annee[Annee] = 2005)
+
+Variation Depuis 2005 = DIVIDE([Emissions Derniere Annee] - [Emissions 2005], [Emissions 2005])
+
+Part Des Emissions Canadiennes =
+    DIVIDE(
+        [Emissions Derniere Annee],
+        CALCULATE([Emissions Derniere Annee], REMOVEFILTERS(Region))
+    )
 
 Provinces Sans Donnees =
-CALCULATE(
-    DISTINCTCOUNT(vw_Pollution[CodeProvince]),
-    ISBLANK(vw_Pollution[EmissionGES_MtCO2e])
-)
+    CALCULATE(
+        DISTINCTCOUNT(vw_Pollution[CodeProvince]),
+        ISBLANK(vw_Pollution[EmissionGES_MtCO2e])
+    )

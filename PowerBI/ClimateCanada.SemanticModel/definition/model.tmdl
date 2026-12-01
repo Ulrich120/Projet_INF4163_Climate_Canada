@@ -1,0 +1,19 @@
+model Model
+	culture: fr-CA
+	defaultPowerBIDataSourceVersion: powerBI_V3
+	sourceQueryCulture: fr-CA
+	dataAccessOptions
+		legacyRedirects
+		returnErrorValuesAsNull
+
+ref table Region
+ref table Annee
+ref table vw_Temperature
+ref table vw_TemperatureAnomalie
+ref table vw_TemperatureTendance
+ref table vw_Precipitation
+ref table vw_PrecipitationAnomalie
+ref table vw_PrecipitationTendance
+ref table vw_Pollution
+
+ref expression Serveur

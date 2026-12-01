@@ -1,0 +1,42 @@
+table Region
+
+	column CodeProvince
+		dataType: string
+		summarizeBy: none
+		sourceColumn: CodeProvince
+
+	column NomProvince
+		dataType: string
+		summarizeBy: none
+		sourceColumn: NomProvince
+		sortByColumn: Ordre
+
+	column Ordre
+		dataType: int64
+		isHidden
+		summarizeBy: none
+		sourceColumn: Ordre
+
+	column Niveau
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Niveau
+
+	measure 'Region Selectionnee' = SELECTEDVALUE(Region[CodeProvince], "CA")
+		isHidden
+
+	measure 'Nom Region Selectionnee' = SELECTEDVALUE(Region[NomProvince], "Canada (moyenne des provinces)")
+
+	partition Region = m
+		mode: import
+		source =
+				let
+				    Source = Sql.Database(Serveur, "TemperatureDB"),
+				    Vue = Source{[Schema = "dbo", Item = "vw_TemperatureAnomalie"]}[Data],
+				    Colonnes = Table.SelectColumns(Vue, {"CodeProvince", "NomProvince", "ProvinceID"}),
+				    Distinct = Table.Distinct(Colonnes),
+				    AvecOrdre = Table.AddColumn(Distinct, "Ordre", each if [ProvinceID] = null then 0 else [ProvinceID], Int64.Type),
+				    AvecNiveau = Table.AddColumn(AvecOrdre, "Niveau", each if [ProvinceID] = null then "Canada" else "Province", type text),
+				    Resultat = Table.RemoveColumns(AvecNiveau, {"ProvinceID"})
+				in
+				    Resultat

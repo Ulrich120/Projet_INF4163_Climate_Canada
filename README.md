@@ -130,7 +130,7 @@ La méthode a été testée sur des réseaux synthétiques dont les tendances so
 
 L'interface React présente des pages consacrées aux températures, aux précipitations et à la pollution. Elle permet d'explorer les données à l'aide de graphiques, de cartes et de filtres. Les tendances de température et de précipitations y sont présentées avec leurs intervalles de confiance.
 
-Power BI constitue un complément à cette interface. Il permet d'effectuer des comparaisons plus libres, d'appliquer des filtres et de construire des tableaux de bord analytiques à partir des bases SQL Server. Le dossier `PowerBI/README.md` explique comment établir la connexion et utiliser les mesures DAX proposées.
+Power BI constitue un complément à cette interface. Le rapport `PowerBI/ClimateCanada.pbip`, versionné au format PBIP (modèle TMDL et rapport PBIR en texte), se connecte directement aux bases SQL Server. Il propose trois pages (températures, précipitations, émissions de GES) avec un segment par région, des indicateurs de tendance avec intervalle de confiance et une comparaison entre provinces. Le dossier `PowerBI/README.md` explique comment l'ouvrir et décrit le modèle.
 
 ## 6. Technologies utilisées
 
@@ -155,7 +155,7 @@ Projet_INF4163/
 ├── Data/                 Données et agrégations
 ├── Database/             Scripts SQL, procédures, déclencheurs, vues et setup.ps1
 ├── ETL/                  Scripts de collecte et de transformation
-├── PowerBI/              Guide Power BI et mesures DAX
+├── PowerBI/              Rapport Power BI (PBIP) et mesures DAX
 ├── Website/
 │   ├── backend/          API FastAPI
 │   └── frontend/         Application React

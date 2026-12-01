@@ -1,0 +1,47 @@
+relationship vw_Temperature_Region
+	fromColumn: vw_Temperature.CodeProvince
+	toColumn: Region.CodeProvince
+
+relationship vw_Temperature_Annee
+	fromColumn: vw_Temperature.Annee
+	toColumn: Annee.Annee
+
+relationship vw_TemperatureAnomalie_Region
+	fromColumn: vw_TemperatureAnomalie.CodeProvince
+	toColumn: Region.CodeProvince
+
+relationship vw_TemperatureAnomalie_Annee
+	fromColumn: vw_TemperatureAnomalie.Annee
+	toColumn: Annee.Annee
+
+relationship vw_TemperatureTendance_Region
+	fromColumn: vw_TemperatureTendance.CodeProvince
+	toColumn: Region.CodeProvince
+
+relationship vw_Precipitation_Region
+	fromColumn: vw_Precipitation.CodeProvince
+	toColumn: Region.CodeProvince
+
+relationship vw_Precipitation_Annee
+	fromColumn: vw_Precipitation.Annee
+	toColumn: Annee.Annee
+
+relationship vw_PrecipitationAnomalie_Region
+	fromColumn: vw_PrecipitationAnomalie.CodeProvince
+	toColumn: Region.CodeProvince
+
+relationship vw_PrecipitationAnomalie_Annee
+	fromColumn: vw_PrecipitationAnomalie.Annee
+	toColumn: Annee.Annee
+
+relationship vw_PrecipitationTendance_Region
+	fromColumn: vw_PrecipitationTendance.CodeProvince
+	toColumn: Region.CodeProvince
+
+relationship vw_Pollution_Region
+	fromColumn: vw_Pollution.CodeProvince
+	toColumn: Region.CodeProvince
+
+relationship vw_Pollution_Annee
+	fromColumn: vw_Pollution.Annee
+	toColumn: Annee.Annee
