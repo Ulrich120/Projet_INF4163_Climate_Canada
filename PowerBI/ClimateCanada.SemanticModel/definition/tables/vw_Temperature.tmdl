@@ -1,0 +1,51 @@
+table vw_Temperature
+
+	column ProvinceID
+		dataType: int64
+		isHidden
+		summarizeBy: none
+		sourceColumn: ProvinceID
+
+	column CodeProvince
+		dataType: string
+		isHidden
+		summarizeBy: none
+		sourceColumn: CodeProvince
+
+	column NomProvince
+		dataType: string
+		isHidden
+		summarizeBy: none
+		sourceColumn: NomProvince
+
+	column AnneeID
+		dataType: int64
+		isHidden
+		summarizeBy: none
+		sourceColumn: AnneeID
+
+	column Annee
+		dataType: int64
+		formatString: 0
+		isHidden
+		summarizeBy: none
+		sourceColumn: Annee
+
+	column TemperatureMoyenne
+		dataType: double
+		formatString: 0.00
+		summarizeBy: average
+		sourceColumn: TemperatureMoyenne
+
+	measure 'Temperature Observee' = AVERAGE(vw_Temperature[TemperatureMoyenne])
+		formatString: 0.00" °C"
+		displayFolder: Non comparable entre années
+
+	partition vw_Temperature = m
+		mode: import
+		source =
+				let
+				    Source = Sql.Database(Serveur, "TemperatureDB"),
+				    Vue = Source{[Schema = "dbo", Item = "vw_Temperature"]}[Data]
+				in
+				    Vue

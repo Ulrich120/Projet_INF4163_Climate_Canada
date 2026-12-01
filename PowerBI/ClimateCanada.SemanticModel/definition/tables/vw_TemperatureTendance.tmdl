@@ -1,0 +1,116 @@
+table vw_TemperatureTendance
+
+	column ProvinceID
+		dataType: int64
+		isHidden
+		summarizeBy: none
+		sourceColumn: ProvinceID
+
+	column CodeProvince
+		dataType: string
+		isHidden
+		summarizeBy: none
+		sourceColumn: CodeProvince
+
+	column NomProvince
+		dataType: string
+		isHidden
+		summarizeBy: none
+		sourceColumn: NomProvince
+
+	column Methode
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Methode
+
+	column PenteParDecennie
+		dataType: double
+		formatString: 0.0000
+		summarizeBy: sum
+		sourceColumn: PenteParDecennie
+
+	column IC95_Bas
+		dataType: double
+		formatString: 0.0000
+		summarizeBy: sum
+		sourceColumn: IC95_Bas
+
+	column IC95_Haut
+		dataType: double
+		formatString: 0.0000
+		summarizeBy: sum
+		sourceColumn: IC95_Haut
+
+	column PValeur
+		dataType: double
+		formatString: 0.0000
+		summarizeBy: sum
+		sourceColumn: PValeur
+
+	column NbAnnees
+		dataType: int64
+		summarizeBy: sum
+		sourceColumn: NbAnnees
+
+	measure 'Tendance Par Decennie' =
+			VAR code = [Region Selectionnee]
+			RETURN
+			    CALCULATE(
+			        MAX(vw_TemperatureTendance[PenteParDecennie]),
+			        REMOVEFILTERS(Region),
+			        vw_TemperatureTendance[CodeProvince] = code,
+			        vw_TemperatureTendance[Methode] = "anomalie_stations_longues"
+			    )
+		formatString: +0.00" °C/déc.";-0.00" °C/déc.";0.00" °C/déc."
+		displayFolder: Température
+
+	measure 'Tendance IC Bas' =
+			VAR code = [Region Selectionnee]
+			RETURN
+			    CALCULATE(
+			        MAX(vw_TemperatureTendance[IC95_Bas]),
+			        REMOVEFILTERS(Region),
+			        vw_TemperatureTendance[CodeProvince] = code,
+			        vw_TemperatureTendance[Methode] = "anomalie_stations_longues"
+			    )
+		formatString: +0.00" °C/déc.";-0.00" °C/déc.";0.00" °C/déc."
+		displayFolder: Température
+
+	measure 'Tendance IC Haut' =
+			VAR code = [Region Selectionnee]
+			RETURN
+			    CALCULATE(
+			        MAX(vw_TemperatureTendance[IC95_Haut]),
+			        REMOVEFILTERS(Region),
+			        vw_TemperatureTendance[CodeProvince] = code,
+			        vw_TemperatureTendance[Methode] = "anomalie_stations_longues"
+			    )
+		formatString: +0.00" °C/déc.";-0.00" °C/déc.";0.00" °C/déc."
+		displayFolder: Température
+
+	measure 'Tendance IC Texte' =
+			IF(
+			    ISBLANK([Tendance IC Bas]),
+			    BLANK(),
+			    FORMAT([Tendance IC Bas], "+0.00;-0.00", USERCULTURE()) & " à " & FORMAT([Tendance IC Haut], "+0.00;-0.00", USERCULTURE()) & " °C/déc."
+			)
+		displayFolder: Température
+
+	measure 'Tendance Significative' =
+			SWITCH(
+			    TRUE(),
+			    ISBLANK([Tendance Par Decennie]), "Aucune station longue",
+			    [Tendance IC Bas] > 0, "Hausse significative",
+			    [Tendance IC Haut] < 0, "Baisse significative",
+			    "Non concluante"
+			)
+		displayFolder: Température
+
+	partition vw_TemperatureTendance = m
+		mode: import
+		source =
+				let
+				    Source = Sql.Database(Serveur, "TemperatureDB"),
+				    Vue = Source{[Schema = "dbo", Item = "vw_TemperatureTendance"]}[Data]
+				in
+				    Vue

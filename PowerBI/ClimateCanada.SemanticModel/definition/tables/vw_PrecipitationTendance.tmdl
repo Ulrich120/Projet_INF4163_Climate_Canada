@@ -1,0 +1,116 @@
+table vw_PrecipitationTendance
+
+	column ProvinceID
+		dataType: int64
+		isHidden
+		summarizeBy: none
+		sourceColumn: ProvinceID
+
+	column CodeProvince
+		dataType: string
+		isHidden
+		summarizeBy: none
+		sourceColumn: CodeProvince
+
+	column NomProvince
+		dataType: string
+		isHidden
+		summarizeBy: none
+		sourceColumn: NomProvince
+
+	column Methode
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Methode
+
+	column PenteParDecennie
+		dataType: double
+		formatString: 0.0000
+		summarizeBy: sum
+		sourceColumn: PenteParDecennie
+
+	column IC95_Bas
+		dataType: double
+		formatString: 0.0000
+		summarizeBy: sum
+		sourceColumn: IC95_Bas
+
+	column IC95_Haut
+		dataType: double
+		formatString: 0.0000
+		summarizeBy: sum
+		sourceColumn: IC95_Haut
+
+	column PValeur
+		dataType: double
+		formatString: 0.0000
+		summarizeBy: sum
+		sourceColumn: PValeur
+
+	column NbAnnees
+		dataType: int64
+		summarizeBy: sum
+		sourceColumn: NbAnnees
+
+	measure 'Tendance Precipitation Pct Par Decennie' =
+			VAR code = [Region Selectionnee]
+			RETURN
+			    CALCULATE(
+			        MAX(vw_PrecipitationTendance[PenteParDecennie]),
+			        REMOVEFILTERS(Region),
+			        vw_PrecipitationTendance[CodeProvince] = code,
+			        vw_PrecipitationTendance[Methode] = "anomalie_stations_longues"
+			    )
+		formatString: +0.0" %/déc.";-0.0" %/déc.";0.0" %/déc."
+		displayFolder: Précipitations
+
+	measure 'Tendance Precipitation IC Bas' =
+			VAR code = [Region Selectionnee]
+			RETURN
+			    CALCULATE(
+			        MAX(vw_PrecipitationTendance[IC95_Bas]),
+			        REMOVEFILTERS(Region),
+			        vw_PrecipitationTendance[CodeProvince] = code,
+			        vw_PrecipitationTendance[Methode] = "anomalie_stations_longues"
+			    )
+		formatString: +0.0" %/déc.";-0.0" %/déc.";0.0" %/déc."
+		displayFolder: Précipitations
+
+	measure 'Tendance Precipitation IC Haut' =
+			VAR code = [Region Selectionnee]
+			RETURN
+			    CALCULATE(
+			        MAX(vw_PrecipitationTendance[IC95_Haut]),
+			        REMOVEFILTERS(Region),
+			        vw_PrecipitationTendance[CodeProvince] = code,
+			        vw_PrecipitationTendance[Methode] = "anomalie_stations_longues"
+			    )
+		formatString: +0.0" %/déc.";-0.0" %/déc.";0.0" %/déc."
+		displayFolder: Précipitations
+
+	measure 'Tendance Precipitation IC Texte' =
+			IF(
+			    ISBLANK([Tendance Precipitation IC Bas]),
+			    BLANK(),
+			    FORMAT([Tendance Precipitation IC Bas], "+0.0;-0.0", USERCULTURE()) & " à " & FORMAT([Tendance Precipitation IC Haut], "+0.0;-0.0", USERCULTURE()) & " %/déc."
+			)
+		displayFolder: Précipitations
+
+	measure 'Tendance Precipitation Significative' =
+			SWITCH(
+			    TRUE(),
+			    ISBLANK([Tendance Precipitation Pct Par Decennie]), "Aucune station longue",
+			    [Tendance Precipitation IC Bas] > 0, "Hausse significative",
+			    [Tendance Precipitation IC Haut] < 0, "Baisse significative",
+			    "Non concluante"
+			)
+		displayFolder: Précipitations
+
+	partition vw_PrecipitationTendance = m
+		mode: import
+		source =
+				let
+				    Source = Sql.Database(Serveur, "PrecipitationDB"),
+				    Vue = Source{[Schema = "dbo", Item = "vw_PrecipitationTendance"]}[Data]
+				in
+				    Vue
